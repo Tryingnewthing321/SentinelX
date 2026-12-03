@@ -1,27 +1,32 @@
 
-    const { Pool } = require("pg");
-    const dotenv = require("dotenv");
-    const path = require("path");
+const { Pool } = require("pg");
 
-    // Explicitly load backend environment file
-    dotenv.config({
-        path: path.resolve(__dirname, "../.env")
-    });
+const isProduction = process.env.NODE_ENV === "production";
 
-    console.log("SentinelX database configuration:", {
-        host: process.env.DB_HOST,
-        port: process.env.DB_PORT,
-        database: process.env.DB_NAME,
-        user: process.env.DB_USER,
-        passwordLoaded: Boolean(process.env.DB_PASSWORD)
-    });
+const poolConfig = process.env.DATABASE_URL
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      ssl: isProduction
+        ? { rejectUnauthorized: false }
+        : undefined
+    }
+  : {
+      host: process.env.DB_HOST || "127.0.0.1",
+      port: Number(process.env.DB_PORT || 5432),
+      database: process.env.DB_NAME,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD
+    };
 
-    const pool = new Pool({
-        host: process.env.DB_HOST,
-        port: Number(process.env.DB_PORT),
-        database: process.env.DB_NAME,
-        user: process.env.DB_USER,
-        password: process.env.DB_PASSWORD
-    });
+const pool = new Pool({
+  ...poolConfig,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
+  max: 10
+});
 
-    module.exports = pool;
+pool.on("error", (error) => {
+  console.error("Unexpected PostgreSQL pool error:", error.message);
+});
+
+module.exports = pool;

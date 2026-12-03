@@ -31,9 +31,9 @@ function NetworkActivity() {
 
   const fetchNetworkData = async () => {
     try {
-      setError('')
       const response = await api.get('/network')
 
+      setError('')
       setSummary(response.data.summary)
       setTopSources(response.data.top_sources || [])
       setRecentEvents(response.data.recent_events || [])
@@ -46,29 +46,55 @@ function NetworkActivity() {
   }
 
   useEffect(() => {
-  fetchNetworkData();
+    let cancelled = false
 
-  const handleNewEvent = (event) => {
-    if (!event.source_ip) return;
+    const loadInitialNetworkData = async () => {
+      try {
+        const response = await api.get('/network')
 
-    setRecentEvents((previousEvents) => [
-      event,
-      ...previousEvents.filter((item) => item.id !== event.id),
-    ].slice(0, 50));
-  };
+        if (cancelled) return
 
-  socket.on("new_security_event", handleNewEvent);
+        setError('')
+        setSummary(response.data.summary)
+        setTopSources(response.data.top_sources || [])
+        setRecentEvents(response.data.recent_events || [])
+      } catch (err) {
+        if (cancelled) return
 
-  // Refresh aggregate statistics every 15 seconds
-  const refreshInterval = setInterval(() => {
-    fetchNetworkData();
-  }, 15000);
+        console.error('Network API error:', err)
+        setError('Unable to retrieve network activity.')
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
 
-  return () => {
-    socket.off("new_security_event", handleNewEvent);
-    clearInterval(refreshInterval);
-  };
-}, []);
+    const handleNewEvent = (event) => {
+      if (!event.source_ip) return
+
+      setRecentEvents((previousEvents) => [
+        event,
+        ...previousEvents.filter((item) => item.id !== event.id),
+      ].slice(0, 50))
+    }
+
+    socket.on('new_security_event', handleNewEvent)
+
+    loadInitialNetworkData()
+
+    // Refresh aggregate statistics every 15 seconds.
+    const refreshInterval = setInterval(() => {
+      fetchNetworkData()
+    }, 15000)
+
+    return () => {
+      cancelled = true
+      socket.off('new_security_event', handleNewEvent)
+      clearInterval(refreshInterval)
+    }
+  }, [])
+
   const formatDate = (date) => {
     if (!date) return '—'
     return new Date(date).toLocaleString()
@@ -139,7 +165,9 @@ function NetworkActivity() {
           </h2>
 
           {topSources.length === 0 ? (
-            <p className="text-sm text-slate-400">No source IP data available.</p>
+            <p className="text-sm text-slate-400">
+              No source IP data available.
+            </p>
           ) : (
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={topSources}>

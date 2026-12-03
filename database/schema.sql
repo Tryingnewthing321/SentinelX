@@ -3,7 +3,37 @@
 -- SENTINELX DATABASE SCHEMA
 -- =========================================
 
--- TABLE 1: SECURITY EVENTS
+-- TABLE 1: USERS
+
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    username VARCHAR(50) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    password_hash TEXT NOT NULL,
+
+    role VARCHAR(20) NOT NULL DEFAULT 'ANALYST'
+        CHECK (role IN ('ADMIN', 'ANALYST', 'VIEWER')),
+
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT users_username_key UNIQUE (username),
+    CONSTRAINT users_email_key UNIQUE (email)
+);
+
+-- Case-insensitive uniqueness for accounts
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
+ON users (LOWER(username));
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
+ON users (LOWER(email));
+
+
+-- TABLE 2: SECURITY EVENTS
 
 CREATE TABLE IF NOT EXISTS security_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -22,7 +52,8 @@ CREATE TABLE IF NOT EXISTS security_events (
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
--- TABLE 2: DETECTION RULES
+
+-- TABLE 3: DETECTION RULES
 
 CREATE TABLE IF NOT EXISTS detection_rules (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -43,7 +74,8 @@ CREATE TABLE IF NOT EXISTS detection_rules (
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
--- TABLE 3: SECURITY ALERTS
+
+-- TABLE 4: SECURITY ALERTS
 
 CREATE TABLE IF NOT EXISTS security_alerts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -70,6 +102,7 @@ CREATE TABLE IF NOT EXISTS security_alerts (
     resolved_at TIMESTAMPTZ
 );
 
+
 -- =========================================
 -- INDEXES FOR FASTER EVENT SEARCHES
 -- =========================================
@@ -88,6 +121,7 @@ ON security_alerts(severity);
 
 CREATE INDEX IF NOT EXISTS idx_alerts_status
 ON security_alerts(status);
+
 
 -- =========================================
 -- INITIAL DETECTION RULE

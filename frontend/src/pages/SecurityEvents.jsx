@@ -13,9 +13,14 @@ function SecurityEvents() {
 
   const fetchEvents = async () => {
     try {
-      setError('')
       const response = await api.get('/events')
-      setEvents(Array.isArray(response.data) ? response.data : response.data.events || [])
+
+      setError('')
+      setEvents(
+        Array.isArray(response.data)
+          ? response.data
+          : response.data.events || []
+      )
     } catch (err) {
       console.error('Events API error:', err)
       setError('Unable to retrieve security events.')
@@ -25,28 +30,55 @@ function SecurityEvents() {
   }
 
   useEffect(() => {
-  fetchEvents()
+    let cancelled = false
 
-  const handleNewEvent = (newEvent) => {
-    setEvents((previousEvents) => {
-      // Prevent duplicate events
-      const alreadyExists = previousEvents.some(
-        (event) => event.id === newEvent.id
-      )
+    const loadInitialEvents = async () => {
+      try {
+        const response = await api.get('/events')
 
-      if (alreadyExists) return previousEvents
+        if (cancelled) return
 
-      // Add newest event at the top
-      return [newEvent, ...previousEvents].slice(0, 100)
-    })
-  }
+        setError('')
+        setEvents(
+          Array.isArray(response.data)
+            ? response.data
+            : response.data.events || []
+        )
+      } catch (err) {
+        if (cancelled) return
 
-  socket.on('new_security_event', handleNewEvent)
+        console.error('Events API error:', err)
+        setError('Unable to retrieve security events.')
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
 
-  return () => {
-    socket.off('new_security_event', handleNewEvent)
-  }
-}, [])
+    const handleNewEvent = (newEvent) => {
+      setEvents((previousEvents) => {
+        // Prevent duplicate events.
+        const alreadyExists = previousEvents.some(
+          (event) => event.id === newEvent.id
+        )
+
+        if (alreadyExists) return previousEvents
+
+        // Add newest event at the top.
+        return [newEvent, ...previousEvents].slice(0, 100)
+      })
+    }
+
+    socket.on('new_security_event', handleNewEvent)
+
+    loadInitialEvents()
+
+    return () => {
+      cancelled = true
+      socket.off('new_security_event', handleNewEvent)
+    }
+  }, [])
 
   const eventTypes = useMemo(
     () => [...new Set(events.map((event) => event.event_type))],
@@ -144,7 +176,9 @@ function SecurityEvents() {
         >
           <option value="ALL">All Event Types</option>
           {eventTypes.map((type) => (
-            <option key={type} value={type}>{type}</option>
+            <option key={type} value={type}>
+              {type}
+            </option>
           ))}
         </select>
       </div>
@@ -155,7 +189,9 @@ function SecurityEvents() {
         ) : error ? (
           <p className="p-8 text-sm text-red-400">{error}</p>
         ) : filteredEvents.length === 0 ? (
-          <p className="p-8 text-sm text-slate-400">No matching events found.</p>
+          <p className="p-8 text-sm text-slate-400">
+            No matching events found.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[950px] text-left text-sm">

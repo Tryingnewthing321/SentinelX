@@ -224,12 +224,7 @@ setPagination({
 
     setPage(1)
   }
-
-  const hasActiveSearch =
-    Object.values(searchFilters).some(Boolean) ||
-    appliedTimeFilters.timeRange !== 'all'
-
-  const formatDate = (date) => {
+const formatDate = (date) => {
     if (!date) return 'N/A'
 
     return new Date(date).toLocaleString()

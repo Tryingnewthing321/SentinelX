@@ -1,18 +1,16 @@
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState
-} from "react";
+import { useEffect, useState } from "react";
 
 import api from "../services/api";
-
-const AuthContext = createContext(null);
+import { AuthContext } from "./authContext";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // ======================================================
+  // INITIALIZE AUTHENTICATION
+  // ======================================================
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -25,8 +23,9 @@ export function AuthProvider({ children }) {
 
       try {
         const response = await api.get("/auth/me");
+
         setUser(response.data.user);
-      } catch (error) {
+      } catch {
         localStorage.removeItem("sentinelx_token");
         setUser(null);
       } finally {
@@ -37,24 +36,52 @@ export function AuthProvider({ children }) {
     initializeAuth();
   }, []);
 
+  // ======================================================
+  // LOGIN
+  // ======================================================
+
   const login = async (email, password) => {
     const response = await api.post("/auth/login", {
       email,
       password
     });
 
-    const { token, user } = response.data;
+    const { token } = response.data;
 
+    // Store JWT token
     localStorage.setItem("sentinelx_token", token);
-    setUser(user);
 
-    return user;
+    try {
+      // Fetch complete authenticated user profile
+      const profileResponse = await api.get("/auth/me");
+
+      const authenticatedUser = profileResponse.data.user;
+
+      setUser(authenticatedUser);
+
+      return authenticatedUser;
+
+    } catch (error) {
+      // Clear invalid or unusable authentication state
+      localStorage.removeItem("sentinelx_token");
+      setUser(null);
+
+      throw error;
+    }
   };
+
+  // ======================================================
+  // LOGOUT
+  // ======================================================
 
   const logout = () => {
     localStorage.removeItem("sentinelx_token");
     setUser(null);
   };
+
+  // ======================================================
+  // AUTHENTICATION CONTEXT
+  // ======================================================
 
   return (
     <AuthContext.Provider
@@ -69,14 +96,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
-  }
-
-  return context;
 }

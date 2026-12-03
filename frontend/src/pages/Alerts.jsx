@@ -20,14 +20,14 @@ function Alerts() {
   const [error, setError] = useState('')
   const [updatingId, setUpdatingId] = useState(null)
 
+  // Fetch alerts for manual refresh and status updates
   const fetchAlerts = async () => {
     try {
-      setError('')
-
       const response = await api.get('/alerts', {
         params: { limit: 100 },
       })
 
+      setError('')
       setAlerts(response.data.alerts || [])
     } catch (err) {
       console.error('Alerts API error:', err)
@@ -36,35 +36,64 @@ function Alerts() {
       setLoading(false)
     }
   }
-useEffect(() => {
-  fetchAlerts()
 
-  const handleNewAlert = (newAlert) => {
-    setAlerts((previousAlerts) => {
-      const existingAlert = previousAlerts.some(
-        (alert) => alert.id === newAlert.id
-      )
+  // Initial data loading and real-time alert subscription
+  useEffect(() => {
+    let cancelled = false
 
-      if (existingAlert) {
-        // Update an existing alert
-        return previousAlerts.map((alert) =>
-          alert.id === newAlert.id
-            ? { ...alert, ...newAlert }
-            : alert
-        )
+    const loadInitialAlerts = async () => {
+      try {
+        const response = await api.get('/alerts', {
+          params: { limit: 100 },
+        })
+
+        if (cancelled) return
+
+        setError('')
+        setAlerts(response.data.alerts || [])
+      } catch (err) {
+        if (cancelled) return
+
+        console.error('Alerts API error:', err)
+        setError('Unable to retrieve security alerts.')
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
       }
+    }
 
-      // Add a newly generated alert at the top
-      return [newAlert, ...previousAlerts].slice(0, 100)
-    })
-  }
+    loadInitialAlerts()
 
-  socket.on('new_security_alert', handleNewAlert)
+    const handleNewAlert = (newAlert) => {
+      setAlerts((previousAlerts) => {
+        const existingAlert = previousAlerts.some(
+          (alert) => alert.id === newAlert.id
+        )
 
-  return () => {
-    socket.off('new_security_alert', handleNewAlert)
-  }
-}, [])
+        if (existingAlert) {
+          // Update an existing alert
+          return previousAlerts.map((alert) =>
+            alert.id === newAlert.id
+              ? { ...alert, ...newAlert }
+              : alert
+          )
+        }
+
+        // Add a newly generated alert at the top
+        return [newAlert, ...previousAlerts].slice(0, 100)
+      })
+    }
+
+    socket.on('new_security_alert', handleNewAlert)
+
+    return () => {
+      cancelled = true
+      socket.off('new_security_alert', handleNewAlert)
+    }
+  }, [])
+
+  // Update alert status
   const updateStatus = async (alertId, newStatus) => {
     try {
       setUpdatingId(alertId)
@@ -78,13 +107,15 @@ useEffect(() => {
     } catch (err) {
       console.error('Status update error:', err)
       setError(
-        err.response?.data?.message || 'Unable to update alert status.'
+        err.response?.data?.message ||
+        'Unable to update alert status.'
       )
     } finally {
       setUpdatingId(null)
     }
   }
 
+  // Search and filter alerts
   const filteredAlerts = useMemo(() => {
     return alerts.filter((alert) => {
       const query = search.toLowerCase()
@@ -109,6 +140,7 @@ useEffect(() => {
     })
   }, [alerts, search, severity, status])
 
+  // Alert statistics
   const counts = {
     open: alerts.filter((a) => a.status === 'OPEN').length,
     investigating: alerts.filter(

@@ -9,6 +9,32 @@ const { z } = require("zod");
 const { isIP } = require("node:net");
 
 // ======================================================
+// SOCKET.IO PAYLOAD SANITIZATION
+// ======================================================
+
+const toSocketEvent = (event) => ({
+    id: event.id,
+    source_ip: event.source_ip,
+    event_type: event.event_type,
+    event_source: event.event_source,
+    username: event.username,
+    hostname: event.hostname,
+    raw_log: event.raw_log,
+    created_at: event.created_at
+});
+
+const toSocketAlert = (alert) => ({
+    id: alert.id,
+    alert_type: alert.alert_type,
+    description: alert.description,
+    source_ip: alert.source_ip,
+    severity: alert.severity,
+    event_count: alert.event_count,
+    status: alert.status,
+    created_at: alert.created_at
+});
+
+// ======================================================
 // VALIDATION SCHEMA
 // ======================================================
 
@@ -144,8 +170,10 @@ const createEvent = async (req, res) => {
 
         const io = req.app.get("io");
 
+        // Broadcast only the fields required by the frontend.
+        // The complete event remains available through the REST API.
         if (io) {
-            io.emit("new_security_event", event);
+            io.emit("new_security_event", toSocketEvent(event));
         }
 
         let alert = null;
@@ -160,13 +188,16 @@ const createEvent = async (req, res) => {
                 alert = await detectBruteForce(source_ip);
 
                 if (alert && io) {
-                    io.emit("new_security_alert", alert);
+                    io.emit("new_security_alert", toSocketAlert(alert));
                 }
 
                 distributedAlert = await detectDistributedBruteForce();
 
                 if (distributedAlert && io) {
-                    io.emit("new_security_alert", distributedAlert);
+                    io.emit(
+                        "new_security_alert",
+                        toSocketAlert(distributedAlert)
+                    );
                 }
 
             } catch (detectionError) {

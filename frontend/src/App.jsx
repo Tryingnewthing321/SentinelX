@@ -1,5 +1,10 @@
 
-import { useEffect } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState
+} from "react";
 
 import {
   BrowserRouter,
@@ -8,10 +13,8 @@ import {
   Navigate
 } from "react-router-dom";
 
-import {
-  AuthProvider,
-  useAuth
-} from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import { useAuth } from "./context/useAuth";
 
 import socket from "./services/socket";
 
@@ -19,17 +22,39 @@ import socket from "./services/socket";
 import Sidebar from "./components/layout/Sidebar";
 import Topbar from "./components/layout/Topbar";
 
-// Pages
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import SecurityEvents from "./pages/SecurityEvents";
-import Alerts from "./pages/Alerts";
-import AlertDetails from "./pages/AlertDetails";
-import Analytics from "./pages/Analytics";
-import NetworkActivity from "./pages/NetworkActivity";
-import UserManagement from "./pages/UserManagement";
+// Lazy-loaded pages
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const SecurityEvents = lazy(() => import("./pages/SecurityEvents"));
+const Alerts = lazy(() => import("./pages/Alerts"));
+const AlertDetails = lazy(() => import("./pages/AlertDetails"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const NetworkActivity = lazy(() => import("./pages/NetworkActivity"));
+const UserManagement = lazy(() => import("./pages/UserManagement"));
+const Settings = lazy(() => import("./pages/Settings"));
 
-// Protect routes from unauthenticated users
+// ======================================================
+// PAGE LOADING FALLBACK
+// ======================================================
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center text-cyan-400">
+      <div className="text-center">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-cyan-400" />
+
+        <p className="mt-4 text-sm text-slate-400">
+          Loading SentinelX...
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ======================================================
+// PROTECTED ROUTE
+// ======================================================
+
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
 
@@ -46,10 +71,16 @@ function ProtectedRoute({ children }) {
     : <Navigate to="/login" replace />;
 }
 
-// Main authenticated application
+// ======================================================
+// MAIN AUTHENTICATED APPLICATION
+// ======================================================
+
 function MainLayout() {
   const { user } = useAuth();
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Socket.IO connection
   useEffect(() => {
     const token = localStorage.getItem("sentinelx_token");
 
@@ -77,75 +108,139 @@ function MainLayout() {
     return () => {
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
+
       socket.disconnect();
     };
   }, []);
 
+  // Close mobile sidebar when Escape is pressed
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   return (
     <div className="flex min-h-screen bg-slate-900">
-      <Sidebar />
+
+      {/* Mobile sidebar backdrop */}
+
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+        />
+      )}
+
+      {/* Sidebar */}
+
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+      />
+
+      {/* Main content */}
 
       <main className="min-w-0 flex-1">
-        <Topbar />
 
-        <Routes>
-          {/* Dashboard */}
-          <Route
-            path="/"
-            element={<Dashboard />}
-          />
+        <Topbar
+          onMenuClick={() => setMobileMenuOpen(true)}
+        />
 
-          {/* Security Events */}
-          <Route
-            path="/events"
-            element={<SecurityEvents />}
-          />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
 
-          {/* Alerts */}
-          <Route
-            path="/alerts"
-            element={<Alerts />}
-          />
+            {/* Dashboard */}
 
-          <Route
-            path="/alerts/:id"
-            element={<AlertDetails />}
-          />
+            <Route
+              path="/"
+              element={<Dashboard />}
+            />
 
-          {/* Analytics */}
-          <Route
-            path="/analytics"
-            element={<Analytics />}
-          />
+            {/* Security Events */}
 
-          {/* Network Activity */}
-          <Route
-            path="/network"
-            element={<NetworkActivity />}
-          />
+            <Route
+              path="/events"
+              element={<SecurityEvents />}
+            />
 
-          {/* ADMIN-only User Management */}
-          <Route
-            path="/users"
-            element={
-              user?.role === "ADMIN"
-                ? <UserManagement />
-                : <Navigate to="/" replace />
-            }
-          />
+            {/* Alerts */}
 
-          {/* Unknown routes */}
-          <Route
-            path="*"
-            element={<Navigate to="/" replace />}
-          />
-        </Routes>
+            <Route
+              path="/alerts"
+              element={<Alerts />}
+            />
+
+            {/* Alert Details */}
+
+            <Route
+              path="/alerts/:id"
+              element={<AlertDetails />}
+            />
+
+            {/* Analytics */}
+
+            <Route
+              path="/analytics"
+              element={<Analytics />}
+            />
+
+            {/* Network Activity */}
+
+            <Route
+              path="/network"
+              element={<NetworkActivity />}
+            />
+
+            {/* ADMIN-only User Management */}
+
+            <Route
+              path="/users"
+              element={
+                user?.role === "ADMIN"
+                  ? <UserManagement />
+                  : <Navigate to="/" replace />
+              }
+            />
+
+            {/* Settings */}
+
+            <Route
+              path="/settings"
+              element={<Settings />}
+            />
+
+            {/* Unknown routes */}
+
+            <Route
+              path="*"
+              element={<Navigate to="/" replace />}
+            />
+
+          </Routes>
+        </Suspense>
+
       </main>
     </div>
   );
 }
 
-// Application routes
+// ======================================================
+// APPLICATION ROUTES
+// ======================================================
+
 function AppRoutes() {
   const { isAuthenticated, loading } = useAuth();
 
@@ -158,31 +253,40 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
-      {/* Login */}
-      <Route
-        path="/login"
-        element={
-          isAuthenticated
-            ? <Navigate to="/" replace />
-            : <Login />
-        }
-      />
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
 
-      {/* Protected application */}
-      <Route
-        path="/*"
-        element={
-          <ProtectedRoute>
-            <MainLayout />
-          </ProtectedRoute>
-        }
-      />
-    </Routes>
+        {/* Login */}
+
+        <Route
+          path="/login"
+          element={
+            isAuthenticated
+              ? <Navigate to="/" replace />
+              : <Login />
+          }
+        />
+
+        {/* Protected application */}
+
+        <Route
+          path="/*"
+          element={
+            <ProtectedRoute>
+              <MainLayout />
+            </ProtectedRoute>
+          }
+        />
+
+      </Routes>
+    </Suspense>
   );
 }
 
-// Root application
+// ======================================================
+// ROOT APPLICATION
+// ======================================================
+
 function App() {
   return (
     <BrowserRouter>

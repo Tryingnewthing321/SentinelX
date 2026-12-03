@@ -3,6 +3,10 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const pool = require("../config/db");
 
+// Dummy bcrypt hash used to reduce login timing differences.
+// This is not a real user's password hash.
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$.dK8A17UJnRuwUgOelclt.AtyenWpy7w.5Vaxr5B10AafUKRhaRMG";
 // Generate JWT access token
 const generateToken = (user) => {
   return jwt.sign(
@@ -115,6 +119,14 @@ const register = async (req, res, next) => {
     });
 
   } catch (error) {
+    // Handle PostgreSQL duplicate-key violations
+    if (error.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        message: "Username or email already exists."
+      });
+    }
+
     next(error);
   }
 };
@@ -141,11 +153,15 @@ const login = async (req, res, next) => {
     const result = await pool.query(
       `SELECT id, username, email, password_hash, role, is_active
        FROM users
-       WHERE email = $1`,
+       WHERE LOWER(email) = $1`,
       [normalizedEmail]
     );
 
+    // Unknown email: perform a dummy bcrypt comparison
+    // to reduce account-enumeration timing differences.
     if (result.rows.length === 0) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+
       return res.status(401).json({
         success: false,
         message: "Invalid email or password."
@@ -154,6 +170,7 @@ const login = async (req, res, next) => {
 
     const user = result.rows[0];
 
+    // Disabled account
     if (!user.is_active) {
       return res.status(403).json({
         success: false,
@@ -161,6 +178,7 @@ const login = async (req, res, next) => {
       });
     }
 
+    // Verify password
     const passwordMatch = await bcrypt.compare(
       password,
       user.password_hash
@@ -228,4 +246,3 @@ module.exports = {
   login,
   getMe
 };
-    

@@ -43,9 +43,9 @@ function Analytics() {
 
   const fetchAnalytics = async () => {
     try {
-      setError('')
-
       const response = await api.get('/analytics')
+
+      setError('')
       setData(response.data)
     } catch (err) {
       console.error('Analytics API error:', err)
@@ -56,11 +56,36 @@ function Analytics() {
   }
 
   useEffect(() => {
-    fetchAnalytics()
+    let cancelled = false
+
+    const loadInitialAnalytics = async () => {
+      try {
+        const response = await api.get('/analytics')
+
+        if (cancelled) return
+
+        setError('')
+        setData(response.data)
+      } catch (err) {
+        if (cancelled) return
+
+        console.error('Analytics API error:', err)
+        setError('Unable to load security analytics.')
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadInitialAnalytics()
 
     const interval = setInterval(fetchAnalytics, 30000)
 
-    return () => clearInterval(interval)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [])
 
   if (loading) {
@@ -74,7 +99,9 @@ function Analytics() {
   if (error || !data) {
     return (
       <div className="p-8">
-        <p className="text-red-400">{error || 'No analytics data available.'}</p>
+        <p className="text-red-400">
+          {error || 'No analytics data available.'}
+        </p>
         <button
           onClick={fetchAnalytics}
           className="mt-4 rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300"

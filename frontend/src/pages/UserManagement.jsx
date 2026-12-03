@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Users, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
 import api from "../services/api";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 const roles = ["ADMIN", "ANALYST", "VIEWER"];
 
@@ -32,7 +32,33 @@ function UserManagement() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    let cancelled = false;
+
+    const loadInitialUsers = async () => {
+      try {
+        const response = await api.get("/users");
+
+        if (cancelled) return;
+
+        setUsers(response.data.users);
+      } catch (err) {
+        if (cancelled) return;
+
+        setError(
+          err.response?.data?.message || "Unable to load users."
+        );
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadInitialUsers();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const updateRole = async (id, role) => {
